@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台股全市場掃描｜股價低於外資／投信 3 個月均價篩選器 v4</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --primary: #1e3a8a;
+    --primary-hover: #1e40af;
+    --accent: #0284c7;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --up: #dc2626;
+    --down: #16a34a;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+  .container { max-width: 1320px; margin: 0 auto; }
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #fff; padding: 22px 28px; border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15); margin-bottom: 20px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.45rem; letter-spacing: 0.5px; }
+  header p { margin: 6px 0 0; font-size: 0.9rem; color: #cbd5e1; }
+  .status-pill {
+    background: rgba(255,255,255,0.15); padding: 6px 14px; border-radius: 20px;
+    font-size: 0.85rem; display: flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; }
+
+  .panel {
+    background: var(--card); border-radius: 12px; padding: 20px 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06); border: 1px solid var(--border); margin-bottom: 18px;
+  }
+  .controls-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end;
+  }
+  .field label { display: block; font-size: 0.83rem; font-weight: 600; color: #374151; margin-bottom: 6px; }
+  .field select, .field input {
+    width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+    font-size: 0.92rem; background: #fff; color: var(--text);
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(2,132,199,0.15); }
+
+  .btn-group { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  button {
+    padding: 10px 18px; border: none; border-radius: 8px; font-size: 0.92rem; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-primary:disabled { background: #9ca3af; cursor: not-allowed; }
+  .btn-danger { background: #ef4444; color: #fff; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-outline { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+  .btn-outline:hover { background: #f9fafb; }
+
+  .progress-wrap { margin-top: 16px; display: none; }
+  .progress-bar-bg { width: 100%; height: 10px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #2563eb); transition: width 0.2s; }
+  .progress-meta { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--muted); margin-top: 6px; }
+
+  .summary-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px;
+  }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px;
+  }
+  .stat-card .title { font-size: 0.8rem; color: var(--muted); }
+  .stat-card .val { font-size: 1.45rem; font-weight: 700; margin-top: 4px; color: #111827; }
+
+  .table-wrap { overflow-x: auto; max-height: 620px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; }
+  thead th {
+    position: sticky; top: 0; background: #f8fafc; color: #334155; font-weight: 700;
+    padding: 12px 14px; text-align: right; border-bottom: 2px solid #cbd5e1; cursor: pointer; user-select: none;
+  }
+  thead th:first-child, thead th:nth-child(2), thead th:nth-child(3) { text-align: left; }
+  thead th:hover { background: #eef2ff; }
+  tbody td { padding: 10px 14px; border-bottom: 1px solid #f1f5f9; text-align: right; }
+  tbody td:first-child, tbody td:nth-child(2), tbody td:nth-child(3) { text-align: left; }
+  tbody tr:hover { background: #f8fafc; }
+
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; }
+  .tag-both { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .tag-foreign { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .tag-trust { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+  .num-up { color: var(--up); font-weight: 600; }
+  .num-down { color: var(--down); font-weight: 600; }
+  .empty-state { text-align: center; padding: 48px 20px; color: var(--muted); }
+  .note-box { font-size: 0.83rem; color: #4b5563; background: #f8fafc; border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 0 8px 8px 0; margin-top: 14px; line-height: 1.5; }
+  .warn-banner {
+    background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 16px;
+    border-radius: 8px; margin-bottom: 16px; font-size: 0.9rem; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div id="envWarning" class="warn-banner">
+    <strong>⚠️ 偵測到腳本尚未執行（或目前在預覽視窗中）：</strong><br>
+    請將檔案儲存到桌面或資料夾後，<strong>按右鍵 →「開啟檔案」→ 選擇 Chrome 或 Edge 瀏覽器</strong>（此提示會在腳本正常啟動後自動消失）。
+  </div>
+
+  <header>
+    <div>
+      <h1>台股全市場掃描｜股價低於外資／投信 3 個月平均成本篩選器 v4</h1>
+      <p>自動抓取近 92 日（約 60 交易日）日收盤價與三大法人買賣超，計算加權平均買進成本並比對最新收盤價</p>
+    </div>
+    <div class="status-pill"><span class="dot" id="statusDot"></span><span id="statusText">腳本未啟動</span></div>
+  </header>
+
+  <div class="panel">
+    <div class="controls-grid">
+      <div class="field">
+        <label>掃描範圍</label>
+        <select id="scanScope">
+          <option value="popular">核心權值與熱門股（約 80 檔，約 15 秒完成）</option>
+          <option value="twse">全體上市普通股（約 1,000+ 檔，約 3~5 分鐘）</option>
+          <option value="tpex">全體上櫃普通股（約 800+ 檔，約 2~4 分鐘）</option>
+          <option value="all">上市＋上櫃全市場（約 1,800+ 檔，約 6~9 分鐘）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>破線條件（最新收盤價低於均價）</label>
+        <select id="filterCondition">
+          <option value="either">低於「外資」或「投信」任一成本</option>
+          <option value="both">同時低於「外資」且「投信」成本</option>
+          <option value="foreign">僅篩選低於「外資」3 個月成本</option>
+          <option value="trust">僅篩選低於「投信」3 個月成本</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>法人近 3 個月累計買超門檻（張）</label>
+        <input type="number" id="minNetBuy" value="1000" min="0" step="50">
+      </div>
+      <div class="field">
+        <label>FinMind Token（選填，可解除每小時次數限制）</label>
+        <input type="password" id="apiToken" placeholder="免填即可使用；有 Token 速度更快">
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button type="button" class="btn-primary" id="btnStart">▶ 開始掃描全市場</button>
+      <button type="button" class="btn-danger" id="btnStop" style="display:none;">⏹ 停止掃描</button>
+      <button type="button" class="btn-outline" id="btnDemo">📊 載入範例資料預覽</button>
+      <button type="button" class="btn-outline" id="btnExport" disabled>⬇ 匯出 CSV 報表</button>
+      <input type="text" id="searchInput" placeholder="搜尋代號或名稱..." style="margin-left:auto; padding:9px 12px; border:1px solid #d1d5db; border-radius:8px; width:200px;">
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+      <div class="progress-meta">
+        <span id="progressLabel">準備取得台股清單...</span>
+        <span id="progressCount">0 / 0</span>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>計算邏輯說明：</strong>回溯今日起算前 92 個日曆日（約 3 個月／60 個交易日）。每日外資／投信若為「淨買超（買超張數 &gt; 0）」，則以 <code>當日買超股數 × 當日收盤價</code> 累加買進總金額與總股數，求得 <strong>3 個月加權平均買進成本</strong>。折溢價幅度 = <code>(最新收盤價 - 法人成本) / 法人成本 × 100%</code>（負值代表目前股價低於法人成本）。
+    </div>
+  </div>
+
+  <div class="summary-cards">
+    <div class="stat-card"><div class="title">已掃描檔數</div><div class="val" id="statScanned">0</div></div>
+    <div class="stat-card"><div class="title">符合篩選家數</div><div class="val" id="statMatched" style="color:#1d4ed8;">0</div></div>
+    <div class="stat-card"><div class="title">低於外資成本</div><div class="val" id="statForeign">0</div></div>
+    <div class="stat-card"><div class="title">低於投信成本</div><div class="val" id="statTrust">0</div></div>
+  </div>
+
+  <div class="table-wrap">
+    <table id="resultTable">
+      <thead>
+        <tr>
+          <th data-sort="stock_id">代號 ↕</th>
+          <th data-sort="stock_name">名稱 ↕</th>
+          <th data-sort="signal">破線狀態 ↕</th>
+          <th data-sort="close">最新收盤 ↕</th>
+          <th data-sort="foreignCost">外資3M成本 ↕</th>
+          <th data-sort="foreignDiffPct">外資折溢價 ↕</th>
+          <th data-sort="foreignNetLots">外資3M買超(張) ↕</th>
+          <th data-sort="trustCost">投信3M成本 ↕</th>
+          <th data-sort="trustDiffPct">投信折溢價 ↕</th>
+          <th data-sort="trustNetLots">投信3M買超(張) ↕</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="10" class="empty-state">請點擊「▶ 開始掃描全市場」抓取最新數據，或點擊「📊 載入範例資料預覽」檢視介面效果。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(function() {
+  var POPULAR_STOCKS = [
+    {id:"2330",name:"台積電"},{id:"2317",name:"鴻海"},{id:"2454",name:"聯發科"},{id:"2308",name:"台達電"},
+    {id:"2382",name:"廣達"},{id:"2881",name:"富邦金"},{id:"2882",name:"國泰金"},{id:"2891",name:"中信金"},
+    {id:"2303",name:"聯電"},{id:"3711",name:"日月光投控"},{id:"2408",name:"南亞科"},{id:"3260",name:"威剛"},
+    {id:"2451",name:"創見"},{id:"2312",name:"金寶"},{id:"9105",name:"泰金寶-DR"},{id:"2301",name:"光寶科"},
+    {id:"3090",name:"日電貿"},{id:"3231",name:"緯創"},{id:"6669",name:"緯穎"},{id:"2357",name:"華碩"},
+    {id:"3008",name:"大立光"},{id:"3034",name:"聯詠"},{id:"2379",name:"瑞昱"},{id:"2345",name:"智邦"},
+    {id:"3017",name:"奇鋐"},{id:"3324",name:"雙鴻"},{id:"2327",name:"國巨"},{id:"2356",name:"英業達"},
+    {id:"2376",name:"技嘉"},{id:"2377",name:"微星"},{id:"2603",name:"長榮"},{id:"2609",name:"陽明"},
+    {id:"2615",name:"萬海"},{id:"2618",name:"長榮航"},{id:"2610",name:"華航"},{id:"2002",name:"中鋼"},
+    {id:"1301",name:"台塑"},{id:"1303",name:"南亞"},{id:"1326",name:"台化"},{id:"2886",name:"兆豐金"},
+    {id:"2884",name:"玉山金"},{id:"2885",name:"元大金"},{id:"2892",name:"第一金"},{id:"5880",name:"合庫金"},
+    {id:"2880",name:"華南金"},{id:"2883",name:"凱基金"},{id:"2887",name:"台新金"},{id:"2890",name:"永豐金"},
+    {id:"2324",name:"仁寶"},{id:"4938",name:"和碩"},{id:"2395",name:"研華"},{id:"2474",name:"可成"},
+    {id:"3045",name:"台灣大"},{id:"4904",name:"遠傳"},{id:"2412",name:"中華電"},{id:"1216",name:"統一"},
+    {id:"2912",name:"統一超"},{id:"2207",name:"和泰車"},{id:"1513",name:"中興電"},{id:"1519",name:"華城"},
+    {id:"1503",name:"士電"},{id:"1605",name:"華新"},{id:"2344",name:"華邦電"},{id:"2337",name:"旺宏"},
+    {id:"3443",name:"創意"},{id:"3661",name:"世芯-KY"},{id:"5269",name:"祥碩"},{id:"3529",name:"力旺"},
+    {id:"6488",name:"環球晶"},{id:"5483",name:"中美晶"},{id:"8299",name:"群聯"},{id:"6239",name:"力成"},
+    {id:"2449",name:"京元電子"},{id:"3037",name:"欣興"},{id:"3189",name:"景碩"},{id:"8046",name:"南電"},
+    {id:"2368",name:"金像電"},{id:"2383",name:"台光電"},{id:"6213",name:"聯茂"},{id:"2313",name:"華通"}
+  ];
+
+  var allScannedResults = [];
+  var abortController = null;
+  var isScanning = false;
+  var currentSort = { key: 'foreignDiffPct', asc: true };
+
+  function getDateRange() {
+    var end = new Date();
+    var start = new Date();
+    start.setDate(end.getDate() - 92);
+    var fmt = function(d) { return d.toISOString().split('T')[0]; };
+    return { startDate: fmt(start), endDate: fmt(end) };
+  }
+
+  function fetchWithTimeout(url, options, timeoutMs) {
+    return new Promise(function(resolve, reject) {
+      var timer = setTimeout(function() {
+        reject(new Error('TIMEOUT'));
+      }, timeoutMs || 12000);
+      fetch(url, options).then(function(res) {
+        clearTimeout(timer);
+        resolve(res);
+      }).catch(function(err) {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  async function fetchWithFallback(url) {
+    var sig = abortController ? abortController.signal : undefined;
+    try {
+      var res = await fetchWithTimeout(url, { signal: sig }, 10000);
+      if (res.ok) return await res.json();
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+    }
+    var proxyUrl = 'https://corsproxy.io/?' + encodeURIComponent(url);
+    var res2 = await fetchWithTimeout(proxyUrl, { signal: sig }, 12000);
+    if (!res2.ok) throw new Error('HTTP ' + res2.status);
+    return await res2.json();
+  }
+
+  async function getStockList(scope, token) {
+    if (scope === 'popular') return POPULAR_STOCKS;
+    var tokenParam = token ? '&token=' + encodeURIComponent(token) : '';
+    var url = 'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInfo' + tokenParam;
+    var json = await fetchWithFallback(url);
+    if (!json.data || !Array.isArray(json.data)) throw new Error('無法取得台股清單');
+
+    var map = new Map();
+    for (var i = 0; i < json.data.length; i++) {
+      var item = json.data[i];
+      if (!/^\d{4}$/.test(item.stock_id)) continue;
+      if (item.stock_id.indexOf('00') === 0) continue;
+      if (scope === 'twse' && item.type !== 'twse') continue;
+      if (scope === 'tpex' && item.type !== 'tpex') continue;
+      if (scope === 'all' && item.type !== 'twse' && item.type !== 'tpex') continue;
+      map.set(item.stock_id, { id: item.stock_id, name: item.stock_name });
+    }
+    return Array.from(map.values());
+  }
+
+  async function analyzeSingleStock(stock, startDate, endDate, token) {
+    var tokenParam = token ? '&token=' + encodeURIComponent(token) : '';
+    var priceUrl = 'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=' + stock.id + '&start_date=' + startDate + '&end_date=' + endDate + tokenParam;
+    var instUrl = 'https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=' + stock.id + '&start_date=' + startDate + '&end_date=' + endDate + tokenParam;
+
+    var results = await Promise.all([
+      fetchWithFallback(priceUrl),
+      fetchWithFallback(instUrl)
+    ]);
+    var priceRes = results[0];
+    var instRes = results[1];
+
+    if (priceRes.status === 402 || instRes.status === 402 || (priceRes.msg && priceRes.msg.indexOf('limit') !== -1)) {
+      throw new Error('RATE_LIMIT');
+    }
+
+    var prices = priceRes.data || [];
+    var insts = instRes.data || [];
+    if (prices.length === 0) return null;
+
+    prices.sort(function(a, b) { return a.date.localeCompare(b.date); });
+    var latest = prices[prices.length - 1];
+    var latestClose = Number(latest.close);
+    if (!latestClose || latestClose <= 0) return null;
+
+    var priceByDate = new Map();
+    for (var i = 0; i < prices.length; i++) {
+      priceByDate.set(prices[i].date, Number(prices[i].close));
+    }
+
+    var dailyInst = new Map();
+    for (var j = 0; j < insts.length; j++) {
+      var row = insts[j];
+      var d = row.date;
+      if (!dailyInst.has(d)) dailyInst.set(d, { foreignNet: 0, trustNet: 0 });
+      var entry = dailyInst.get(d);
+      var netShares = Number(row.buy || 0) - Number(row.sell || 0);
+      if (row.name === 'Foreign_Investor' || row.name === 'Foreign_Dealer_Self') {
+        entry.foreignNet += netShares;
+      } else if (row.name === 'Investment_Trust') {
+        entry.trustNet += netShares;
+      }
+    }
+
+    var fBuyShares = 0, fBuyAmt = 0, fTotalNetShares = 0;
+    var tBuyShares = 0, tBuyAmt = 0, tTotalNetShares = 0;
+
+    dailyInst.forEach(function(net, date) {
+      var close = priceByDate.get(date);
+      if (!close) return;
+
+      fTotalNetShares += net.foreignNet;
+      if (net.foreignNet > 0) {
+        fBuyShares += net.foreignNet;
+        fBuyAmt += net.foreignNet * close;
+      }
+
+      tTotalNetShares += net.trustNet;
+      if (net.trustNet > 0) {
+        tBuyShares += net.trustNet;
+        tBuyAmt += net.trustNet * close;
+      }
+    });
+
+    var foreignCost = fBuyShares > 0 ? (fBuyAmt / fBuyShares) : null;
+    var trustCost = tBuyShares > 0 ? (tBuyAmt / tBuyShares) : null;
+
+    var foreignDiffPct = foreignCost ? ((latestClose - foreignCost) / foreignCost) * 100 : null;
+    var trustDiffPct = trustCost ? ((latestClose - trustCost) / trustCost) * 100 : null;
+
+    return {
+      stock_id: stock.id,
+      stock_name: stock.name,
+      date: latest.date,
+      close: latestClose,
+      foreignCost: foreignCost,
+      foreignDiffPct: foreignDiffPct,
+      foreignNetLots: Math.round(fTotalNetShares / 1000),
+      trustCost: trustCost,
+      trustDiffPct: trustDiffPct,
+      trustNetLots: Math.round(tTotalNetShares / 1000)
+    };
+  }
+
+  async function startScan() {
+    if (isScanning) return;
+    isScanning = true;
+    allScannedResults = [];
+    abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+    var scope = document.getElementById('scanScope').value;
+    var token = document.getElementById('apiToken').value.trim();
+    var range = getDateRange();
+
+    document.getElementById('btnStart').disabled = true;
+    document.getElementById('btnStop').style.display = 'inline-flex';
+    document.getElementById('progressWrap').style.display = 'block';
+    document.getElementById('progressFill').style.width = '2%';
+    document.getElementById('statusText').textContent = '連線掃描中...';
+    document.getElementById('statusDot').style.background = '#facc15';
+
+    try {
+      document.getElementById('progressLabel').textContent = '正在取得股票清單...';
+      var stocks = await getStockList(scope, token);
+      var total = stocks.length;
+      var completed = 0;
+      var concurrency = token ? 6 : 3;
+
+      for (var i = 0; i < total; i += concurrency) {
+        if (abortController && abortController.signal.aborted) break;
+        var batch = stocks.slice(i, i + concurrency);
+        document.getElementById('progressLabel').textContent = '正在分析：' + batch.map(function(s) { return s.id + ' ' + s.name; }).join(', ');
+
+        var results = await Promise.allSettled(
+          batch.map(function(s) { return analyzeSingleStock(s, range.startDate, range.endDate, token); })
+        );
+
+        var rateLimited = false;
+        for (var k = 0; k < results.length; k++) {
+          completed++;
+          var r = results[k];
+          if (r.status === 'fulfilled' && r.value) {
+            allScannedResults.push(r.value);
+          } else if (r.status === 'rejected' && r.reason && r.reason.message === 'RATE_LIMIT') {
+            rateLimited = true;
+          }
+        }
+
+        var pct = Math.round((completed / total) * 100);
+        document.getElementById('progressFill').style.width = pct + '%';
+        document.getElementById('progressCount').textContent = completed + ' / ' + total + ' (' + pct + '%)';
+        document.getElementById('statScanned').textContent = allScannedResults.length;
+        renderTable();
+
+        if (rateLimited) {
+          alert('已達 FinMind 免費版每小時請求上限（約 300 檔/小時）。目前已保留已掃描完成的結果！若需一次掃完上千檔，請至 FinMind 免費註冊取得 API Token 填入上方欄位即可解除限制。');
+          break;
+        }
+        await new Promise(function(res) { setTimeout(res, token ? 150 : 350); });
+      }
+
+      document.getElementById('statusText').textContent = '掃描完成（' + range.startDate + ' ~ ' + range.endDate + '）';
+      document.getElementById('statusDot').style.background = '#4ade80';
+    } catch (err) {
+      if (!err || err.name !== 'AbortError') {
+        alert('掃描過程發生錯誤：' + (err ? err.message : '未知錯誤'));
+        document.getElementById('statusText').textContent = '連線異常';
+        document.getElementById('statusDot').style.background = '#ef4444';
+      }
+    } finally {
+      isScanning = false;
+      document.getElementById('btnStart').disabled = false;
+      document.getElementById('btnStop').style.display = 'none';
+      document.getElementById('btnExport').disabled = allScannedResults.length === 0;
+    }
+  }
+
+  function stopScan() {
+    if (abortController) abortController.abort();
+    document.getElementById('statusText').textContent = '已手動停止掃描';
+    document.getElementById('statusDot').style.background = '#f97316';
+  }
+
+  function getFilteredData() {
+    var cond = document.getElementById('filterCondition').value;
+    var minLots = Number(document.getElementById('minNetBuy').value) || 0;
+    var kw = document.getElementById('searchInput').value.trim().toLowerCase();
+
+    var belowForeignCount = 0;
+    var belowTrustCount = 0;
+
+    var filtered = allScannedResults.filter(function(item) {
+      var isBelowF = item.foreignCost !== null && item.close < item.foreignCost && item.foreignNetLots >= minLots;
+      var isBelowT = item.trustCost !== null && item.close < item.trustCost && item.trustNetLots >= minLots;
+
+      if (isBelowF) belowForeignCount++;
+      if (isBelowT) belowTrustCount++;
+
+      if (kw && item.stock_id.indexOf(kw) === -1 && item.stock_name.toLowerCase().indexOf(kw) === -1) {
+        return false;
+      }
+
+      if (cond === 'either') return isBelowF || isBelowT;
+      if (cond === 'both') return isBelowF && isBelowT;
+      if (cond === 'foreign') return isBelowF;
+      if (cond === 'trust') return isBelowT;
+      return false;
+    }).map(function(item) {
+      var isBelowF = item.foreignCost !== null && item.close < item.foreignCost && item.foreignNetLots >= minLots;
+      var isBelowT = item.trustCost !== null && item.close < item.trustCost && item.trustNetLots >= minLots;
+      var signal = '';
+      if (isBelowF && isBelowT) signal = '雙破線';
+      else if (isBelowF) signal = '低於外資';
+      else if (isBelowT) signal = '低於投信';
+      return Object.assign({}, item, { isBelowF: isBelowF, isBelowT: isBelowT, signal: signal });
+    });
+
+    document.getElementById('statMatched').textContent = filtered.length;
+    document.getElementById('statForeign').textContent = belowForeignCount;
+    document.getElementById('statTrust').textContent = belowTrustCount;
+
+    filtered.sort(function(a, b) {
+      var va = a[currentSort.key];
+      var vb = b[currentSort.key];
+      if (va === null || va === undefined) return 1;
+      if (vb === null || vb === undefined) return -1;
+      if (typeof va === 'string') return currentSort.asc ? va.localeCompare(vb) : vb.localeCompare(va);
+      return currentSort.asc ? va - vb : vb - va;
+    });
+
+    return filtered;
+  }
+
+  function fmtNum(val, digits) {
+    if (digits === undefined) digits = 2;
+    return val !== null && val !== undefined && !isNaN(val) ? val.toFixed(digits) : '-';
+  }
+
+  function fmtPct(val) {
+    if (val === null || val === undefined || isNaN(val)) return '-';
+    var sign = val > 0 ? '+' : '';
+    var cls = val < 0 ? 'num-down' : 'num-up';
+    return '<span class="' + cls + '">' + sign + val.toFixed(2) + '%</span>';
+  }
+
+  function fmtLots(val) {
+    if (val === null || val === undefined) return '-';
+    var cls = val > 0 ? 'num-up' : (val < 0 ? 'num-down' : '');
+    return '<span class="' + cls + '">' + val.toLocaleString() + '</span>';
+  }
+
+  function renderTable() {
+    var rows = getFilteredData();
+    var tbody = document.getElementById('tableBody');
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">' + (allScannedResults.length === 0 ? '尚無資料，請點擊上方「開始掃描全市場」。' : '目前條件下無符合個股（可嘗試調低「累計買超門檻」或放寬條件）。') + '</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map(function(r) {
+      var badge = '';
+      if (r.isBelowF && r.isBelowT) badge = '<span class="tag tag-both">雙破線</span>';
+      else if (r.isBelowF) badge = '<span class="tag tag-foreign">低於外資</span>';
+      else if (r.isBelowT) badge = '<span class="tag tag-trust">低於投信</span>';
+
+      return '<tr>' +
+        '<td><strong>' + r.stock_id + '</strong></td>' +
+        '<td>' + r.stock_name + '</td>' +
+        '<td>' + badge + '</td>' +
+        '<td><strong>' + fmtNum(r.close) + '</strong></td>' +
+        '<td>' + fmtNum(r.foreignCost) + '</td>' +
+        '<td>' + fmtPct(r.foreignDiffPct) + '</td>' +
+        '<td>' + fmtLots(r.foreignNetLots) + '</td>' +
+        '<td>' + fmtNum(r.trustCost) + '</td>' +
+        '<td>' + fmtPct(r.trustDiffPct) + '</td>' +
+        '<td>' + fmtLots(r.trustNetLots) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function exportCSV() {
+    var rows = getFilteredData();
+    if (rows.length === 0) return alert('無可匯出的資料');
+    var headers = ['代號','名稱','破線狀態','最新收盤價','外資3M成本','外資折溢價(%)','外資3M買超(張)','投信3M成本','投信折溢價(%)','投信3M買超(張)'];
+    var csvLines = [headers.join(',')];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      csvLines.push([
+        r.stock_id,
+        '"' + r.stock_name + '"',
+        r.signal,
+        r.close.toFixed(2),
+        r.foreignCost ? r.foreignCost.toFixed(2) : '',
+        r.foreignDiffPct !== null ? r.foreignDiffPct.toFixed(2) : '',
+        r.foreignNetLots,
+        r.trustCost ? r.trustCost.toFixed(2) : '',
+        r.trustDiffPct !== null ? r.trustDiffPct.toFixed(2) : '',
+        r.trustNetLots
+      ].join(','));
+    }
+    var bom = String.fromCharCode(0xFEFF);
+    var crlf = String.fromCharCode(13, 10);
+    var csvContent = bom + csvLines.join(crlf);
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '台股低於外資投信3個月成本_' + new Date().toISOString().split('T')[0] + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function loadDemoData() {
+    allScannedResults = [
+      { stock_id: "2330", stock_name: "台積電", close: 1035.0, foreignCost: 1068.5, foreignDiffPct: -3.14, foreignNetLots: 42500, trustCost: 1052.0, trustDiffPct: -1.62, trustNetLots: 8420 },
+      { stock_id: "2454", stock_name: "聯發科", close: 1265.0, foreignCost: 1310.2, foreignDiffPct: -3.45, foreignNetLots: 6820, trustCost: 1290.8, trustDiffPct: -2.00, trustNetLots: 3150 },
+      { stock_id: "2308", stock_name: "台達電", close: 382.5, foreignCost: 398.0, foreignDiffPct: -3.89, foreignNetLots: 11200, trustCost: 375.0, trustDiffPct: 2.00, trustNetLots: 2450 },
+      { stock_id: "2408", stock_name: "南亞科", close: 41.2, foreignCost: 45.8, foreignDiffPct: -10.04, foreignNetLots: 18500, trustCost: 44.6, trustDiffPct: -7.62, trustNetLots: 4200 },
+      { stock_id: "3260", stock_name: "威剛", close: 88.6, foreignCost: 92.4, foreignDiffPct: -4.11, foreignNetLots: 3420, trustCost: 91.1, trustDiffPct: -2.74, trustNetLots: 1890 },
+      { stock_id: "2301", stock_name: "光寶科", close: 101.5, foreignCost: 105.8, foreignDiffPct: -4.06, foreignNetLots: 9600, trustCost: 104.2, trustDiffPct: -2.59, trustNetLots: 5120 }
+    ];
+    document.getElementById('statScanned').textContent = allScannedResults.length;
+    document.getElementById('btnExport').disabled = false;
+    document.getElementById('statusText').textContent = '已載入範例預覽資料';
+    document.getElementById('statusDot').style.background = '#38bdf8';
+    renderTable();
+  }
+
+  document.getElementById('btnStart').addEventListener('click', startScan);
+  document.getElementById('btnStop').addEventListener('click', stopScan);
+  document.getElementById('btnDemo').addEventListener('click', loadDemoData);
+  document.getElementById('btnExport').addEventListener('click', exportCSV);
+  document.getElementById('filterCondition').addEventListener('change', renderTable);
+  document.getElementById('minNetBuy').addEventListener('input', renderTable);
+  document.getElementById('searchInput').addEventListener('input', renderTable);
+
+  var ths = document.querySelectorAll('#resultTable thead th');
+  for (var i = 0; i < ths.length; i++) {
+    ths[i].addEventListener('click', function() {
+      var key = this.getAttribute('data-sort');
+      if (!key) return;
+      if (currentSort.key === key) {
+        currentSort.asc = !currentSort.asc;
+      } else {
+        currentSort.key = key;
+        currentSort.asc = true;
+      }
+      renderTable();
+    });
+  }
+
+  var warn = document.getElementById('envWarning');
+  if (warn) warn.style.display = 'none';
+  document.getElementById('statusDot').style.background = '#4ade80';
+  document.getElementById('statusText').textContent = '就緒（腳本已正常啟動）';
+})();
+</script>
+</body>
+</html>
